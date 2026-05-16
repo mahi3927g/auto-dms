@@ -1,0 +1,377 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CampaignStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum ActivityType {
+  COMMENT_RECEIVED
+  LEAD_CREATED
+  DM_QUEUED
+  DM_SENT
+  DM_FAILED
+  CAMPAIGN_CREATED
+  INSTAGRAM_CONNECTED
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum WorkflowNodeType {
+  TRIGGER
+  ACTION
+  CONDITION
+  MESSAGE
+  INPUT
+  TAG
+}
+
+enum TriggerType {
+  COMMENT
+  DM
+}
+
+enum ActionType {
+  SEND_DM
+  PUBLIC_REPLY
+  LIKE_COMMENT
+  APPLY_TAG
+  REQUEST_EMAIL
+}
+
+enum ConditionType {
+  IS_FOLLOWING
+  HAS_TAG
+}
+
+enum MessageButtonType {
+  QUICK_REPLY
+  URL
+}
+
+model User {
+  id                String   @id @default(cuid())
+  name              String
+  email             String   @unique
+  passwordHash      String
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  instagramAccounts InstagramAccount[]
+  campaigns         Campaign[]
+  leads             Lead[]
+  activities        Activity[]
+  notifications     Notification[]
+}
+
+model InstagramAccount {
+  id                   String   @id @default(cuid())
+
+  userId               String
+
+  instagramUserId      String
+  username             String
+
+  pageId               String?
+
+  encryptedAccessToken String
+
+  tokenExpiresAt       DateTime?
+
+  permissions          String[] @default([])
+
+  connectedAt          DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  campaigns Campaign[]
+
+  leads Lead[]
+
+  media InstagramMedia[]
+
+  @@unique([userId, instagramUserId])
+}
+
+model Campaign {
+  id                 String         @id @default(cuid())
+
+  userId             String
+
+  instagramAccountId String
+
+  name               String
+
+  status             CampaignStatus @default(PAUSED)
+
+  triggerAnyComment  Boolean        @default(false)
+
+  keywords           String[]       @default([])
+
+  targetMediaIds     String[]       @default([])
+
+  cooldownSeconds    Int            @default(300)
+
+  aiEnabled          Boolean        @default(false)
+
+  spamProtection     Boolean        @default(true)
+
+  publicReplyEnabled Boolean        @default(true)
+
+  publicReplyMessage String?
+
+  requireFollow      Boolean        @default(false)
+
+  workflowEnabled    Boolean        @default(false)
+
+  createdAt          DateTime       @default(now())
+
+  updatedAt          DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  instagramAccount InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+
+  messageSteps MessageStep[]
+
+  deliveries Delivery[]
+
+  workflowNodes WorkflowNode[]
+
+  @@index([userId, status])
+}
+
+model MessageStep {
+  id              String   @id @default(cuid())
+
+  campaignId      String
+
+  order           Int
+
+  delaySeconds    Int      @default(0)
+
+  body            String
+
+  includeLink     Boolean  @default(false)
+
+  createdAt       DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, order])
+}
+
+model InstagramMedia {
+  id                 String   @id @default(cuid())
+
+  instagramAccountId String
+
+  mediaId            String
+
+  caption            String?
+
+  mediaType          String
+
+  mediaUrl           String?
+
+  thumbnailUrl       String?
+
+  permalink          String?
+
+  createdAt          DateTime @default(now())
+
+  updatedAt          DateTime @updatedAt
+
+  instagramAccount InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([instagramAccountId, mediaId])
+}
+
+model WorkflowNode {
+  id              String           @id @default(cuid())
+
+  campaignId      String
+
+  type            WorkflowNodeType
+
+  triggerType     TriggerType?
+
+  actionType      ActionType?
+
+  conditionType   ConditionType?
+
+  title           String
+
+  body            String?
+
+  positionX       Float @default(0)
+
+  positionY       Float @default(0)
+
+  nextNodeId      String?
+
+  createdAt       DateTime @default(now())
+
+  updatedAt       DateTime @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  buttons WorkflowButton[]
+}
+
+model WorkflowButton {
+  id              String   @id @default(cuid())
+
+  workflowNodeId  String
+
+  label           String
+
+  type            MessageButtonType
+
+  value           String?
+
+  nextNodeId      String?
+
+  createdAt       DateTime @default(now())
+
+  workflowNode WorkflowNode @relation(fields: [workflowNodeId], references: [id], onDelete: Cascade)
+}
+
+model Lead {
+  id                 String   @id @default(cuid())
+
+  userId             String
+
+  instagramAccountId String
+
+  instagramUserId    String?
+
+  username           String
+
+  firstComment       String
+
+  lastCommentAt      DateTime @default(now())
+
+  tags               String[] @default([])
+
+  sourceMediaId      String?
+
+  email              String?
+
+  isFollower         Boolean  @default(false)
+
+  selectedOptions    String[] @default([])
+
+  createdAt          DateTime @default(now())
+
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  instagramAccount InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+
+  deliveries Delivery[]
+
+  @@unique([userId, instagramAccountId, username])
+
+  @@index([userId, username])
+}
+
+model Delivery {
+  id              String         @id @default(cuid())
+
+  campaignId      String
+
+  leadId          String
+
+  commentId       String
+
+  status          DeliveryStatus @default(QUEUED)
+
+  messageBody     String
+
+  metaMessageId   String?
+
+  errorMessage    String?
+
+  scheduledFor    DateTime       @default(now())
+
+  sentAt          DateTime?
+
+  createdAt       DateTime       @default(now())
+
+  updatedAt       DateTime       @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, status])
+
+  @@index([commentId])
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+
+  userId    String
+
+  type      ActivityType
+
+  message   String
+
+  metadata  Json?
+
+  createdAt DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model BlacklistEntry {
+  id                 String   @id @default(cuid())
+
+  userId             String
+
+  instagramAccountId String?
+
+  username           String
+
+  reason             String?
+
+  createdAt          DateTime @default(now())
+
+  @@unique([userId, username])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+
+  userId    String
+
+  title     String
+
+  body      String
+
+  readAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

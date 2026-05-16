@@ -1,0 +1,19 @@
+{
+  "name": "instadm-automator",
+  "private": true,
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "dev": "pnpm --filter @instadm/shared build && pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write .",
+    "db:generate": "pnpm --filter @instadm/api prisma:generate",
+    "db:migrate": "pnpm --filter @instadm/api prisma:migrate",
+    "db:studio": "pnpm --filter @instadm/api prisma:studio"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3"
+  }
+}
